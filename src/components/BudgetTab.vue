@@ -15,6 +15,12 @@ const { t, locale } = useI18n()
 const store = useUsageStore()
 
 const principalId = computed(() => store.selectedPrincipalId)
+let selectionVersion = 0
+const loadedId = ref<number | null>(null)
+
+function isCurrent(id: number, version: number): boolean {
+    return principalId.value === id && selectionVersion === version
+}
 
 /**
  * The name of the principal the panel is scoped to, for its own heading.
@@ -53,15 +59,19 @@ const granted = ref(false)
  */
 const amountText = ref('')
 
-async function load(id: number): Promise<void> {
+async function load(id: number, version: number): Promise<void> {
     loading.value = true
     loadError.value = null
     granted.value = false
     try {
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
+        if (!isCurrent(id, version)) return
+        if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
+        loadedId.value = id
         detailName.value = response.principal.name
         balance.value = response.balance
     } catch (e) {
+        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
@@ -70,19 +80,20 @@ async function load(id: number): Promise<void> {
         detailName.value = null
         balance.value = null
     } finally {
-        loading.value = false
+        if (isCurrent(id, version)) loading.value = false
     }
 }
 
 async function grant(): Promise<void> {
     const id = principalId.value
-    if (id === null) {
+    if (id === null || loadedId.value !== id || granting.value) {
         return
     }
     if (amount.value === null || amount.value === 0) {
         actionError.value = t('Enter an amount to grant.')
         return
     }
+    const version = selectionVersion
     granting.value = true
     actionError.value = null
     granted.value = false
@@ -91,18 +102,21 @@ async function grant(): Promise<void> {
             creditsPath(id),
             { amount: amount.value, note: note.value },
         )
+        store.updateBalance(id, response.balance)
+        if (!isCurrent(id, version)) return
         balance.value = response.balance
         granted.value = true
         clearAmount()
         note.value = ''
     } catch (e) {
+        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
         actionError.value = messageOf(e)
     } finally {
-        granting.value = false
+        if (isCurrent(id, version)) granting.value = false
     }
 }
 
@@ -131,14 +145,23 @@ function setNote(event: Event): void {
 watch(
     principalId,
     (id) => {
+        selectionVersion++
+        loadedId.value = null
+        loading.value = false
+        granting.value = false
+        detailName.value = null
+        loadError.value = null
+        actionError.value = null
+        clearAmount()
+        note.value = ''
         balance.value = null
         granted.value = false
         if (id === null) {
             return
         }
-        void load(id)
+        void load(id, selectionVersion)
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
 )
 </script>
 
@@ -251,7 +274,7 @@ watch(
                     <button
                         type="submit"
                         class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                        :disabled="granting"
+                        :disabled="granting || loadedId !== principalId"
                         data-testid="usage-grant-submit"
                     >
                         {{ granting ? t('Granting…') : t('Grant') }}

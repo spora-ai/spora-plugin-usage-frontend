@@ -64,6 +64,17 @@ export const useUsageStore = defineStore('usage', () => {
         selectedPrincipalId.value = id
     }
 
+    const balanceRevision = ref(0)
+    const balanceUpdates = new Map<number, number | null>()
+
+    function updateBalance(id: number, balance: number | null): void {
+        balanceRevision.value++
+        if (principalsLoading.value) balanceUpdates.set(id, balance)
+        principals.value = principals.value.map((principal) =>
+            principal.id === id ? { ...principal, balance } : principal,
+        )
+    }
+
     function markAdminDenied(): void {
         adminDenied.value = true
     }
@@ -85,7 +96,11 @@ export const useUsageStore = defineStore('usage', () => {
             const response = await api.get<{ principals: UsagePrincipalSummary[] }>(
                 principalsPath(),
             )
-            principals.value = response.principals ?? []
+            principals.value = (response.principals ?? []).map((principal) =>
+                balanceUpdates.has(principal.id)
+                    ? { ...principal, balance: balanceUpdates.get(principal.id) ?? null }
+                    : principal,
+            )
             principalsLoaded.value = true
         } catch (e) {
             if (isForbidden(e)) {
@@ -94,6 +109,7 @@ export const useUsageStore = defineStore('usage', () => {
             }
             principalsError.value = messageOf(e)
         } finally {
+            balanceUpdates.clear()
             principalsLoading.value = false
         }
     }
@@ -153,6 +169,8 @@ export const useUsageStore = defineStore('usage', () => {
         defaultsLoading,
         defaultsError,
         adminDenied,
+        balanceRevision,
+        updateBalance,
         selectTab,
         selectPrincipal,
         markAdminDenied,

@@ -46,18 +46,21 @@ const unpricedError = ref<string | null>(null)
 
 const windows: SeriesWindow[] = ['day', 'week', 'month']
 
+let ownRequest = 0
+
 async function loadOwnPrincipals(): Promise<void> {
+    const request = ++ownRequest
     principalsLoading.value = true
     principalsError.value = null
     try {
         const response = await props.hostContext.api.get<{ principals: UsagePrincipal[] }>(
             myPrincipalsPath(),
         )
-        principals.value = response.principals ?? []
+        if (request === ownRequest) principals.value = response.principals ?? []
     } catch (e) {
-        principalsError.value = messageOf(e)
+        if (request === ownRequest) principalsError.value = messageOf(e)
     } finally {
-        principalsLoading.value = false
+        if (request === ownRequest) principalsLoading.value = false
     }
 }
 
@@ -147,12 +150,11 @@ const topSpenders = computed(() =>
 /**
  * The principals that have nothing left to spend.
  *
- * A principal without a credit pool and a principal whose pool is empty
- * are both principals that cannot pay for anything.
+ * Only configured pools with a nonpositive balance block spending.
  */
 const emptyPools = computed(() =>
     store.principals.filter(
-        (principal) => principal.balance === null || principal.balance === 0,
+        (principal) => principal.balance !== null && principal.balance <= 0,
     ),
 )
 
@@ -170,6 +172,10 @@ const notBilledTools = computed(() => unpriced.value.not_billed?.tools ?? [])
 
 onMounted(async () => {
     await Promise.all([loadOwnPrincipals(), loadSeries()])
+})
+
+watch(() => store.balanceRevision, () => {
+    void loadOwnPrincipals()
 })
 
 watch(seriesWindow, () => {
@@ -219,7 +225,7 @@ watch(
             <header class="flex flex-col gap-1">
                 <h3 class="text-sm font-semibold">{{ t('This installation') }}</h3>
                 <p class="text-sm text-muted-foreground">
-                    {{ t('Everything on this installation: what it spent, who spent it, and what costs nothing.') }}
+                    {{ t('Installation spending and usage recorded without a price or charge.') }}
                 </p>
             </header>
 
@@ -299,7 +305,7 @@ watch(
                         class="text-sm text-muted-foreground"
                         data-testid="usage-install-no-empty-pools"
                     >
-                        {{ t('Every principal has credits.') }}
+                        {{ t('No configured credit pools are empty or overdrawn.') }}
                     </p>
                     <ul v-else class="flex flex-col gap-1">
                         <li
@@ -320,14 +326,17 @@ watch(
 
                 <div class="flex flex-col gap-2">
                     <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        {{ t('Used but unpriced') }}
+                        {{ t('Usage recorded without a price') }}
                     </h4>
+                    <p class="text-xs text-muted-foreground">
+                        {{ t('All recorded usage without a price at the time of the call. Later price changes do not alter this history.') }}
+                    </p>
                     <p
                         v-if="unpriced.models.length === 0 && unpriced.tools.length === 0"
                         class="text-sm text-muted-foreground"
                         data-testid="usage-install-unpriced-empty"
                     >
-                        {{ t('Everything that was used has a price.') }}
+                        {{ t('No unpriced usage was recorded.') }}
                     </p>
                     <ul v-else class="flex flex-col gap-1">
                         <li
@@ -368,12 +377,15 @@ watch(
                     <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
                         {{ t('Not billed') }}
                     </h4>
+                    <p class="text-xs text-muted-foreground">
+                        {{ t('Usage recorded with a price but without a charge.') }}
+                    </p>
                     <p
                         v-if="notBilledModels.length === 0 && notBilledTools.length === 0"
                         class="text-sm text-muted-foreground"
                         data-testid="usage-install-not-billed-empty"
                     >
-                        {{ t('Every call was billed.') }}
+                        {{ t('No unbilled priced usage was recorded.') }}
                     </p>
                     <ul v-else class="flex flex-col gap-1">
                         <li

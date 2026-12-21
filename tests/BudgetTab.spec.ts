@@ -45,6 +45,15 @@ function mountTab(options: HostOptions = {}, selectedPrincipalId: number | null 
 }
 
 describe('BudgetTab', () => {
+    it('refuses to edit details returned for a different principal', async () => {
+        const { wrapper } = mountTab({
+            get: { '/usage/principals/12': () => ({ ...detailResponse, principal: { id: 13 } }) },
+        })
+        await flushPromises()
+        expect(wrapper.text()).toContain('The response belongs to a different principal.')
+        expect(wrapper.find('[data-testid="usage-grant-submit"]').exists()).toBe(false)
+    })
+
     it('asks for a principal before it shows a balance', async () => {
         const { wrapper, host } = mountTab({}, null)
         await flushPromises()
@@ -270,4 +279,25 @@ describe('BudgetTab', () => {
         expect(useUsageStore().adminDenied).toBe(true)
         expect(wrapper.find('[data-testid="usage-budget-action-error"]').exists()).toBe(false)
     })
+})
+
+it('ignores a grant response after switching principals while updating the original balance', async () => {
+    let finish!: (value: { balance: number }) => void
+    const late = new Promise<{ balance: number }>((resolve) => { finish = resolve })
+    const { wrapper } = mountTab({
+        get: { '/usage/principals/13': () => ({
+            ...detailResponse, principal: { id: 13, type: 'group', name: 'Group B' }, balance: 40,
+        }) },
+        put: { '/usage/principals/12/credits': () => late },
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="usage-grant-amount"]').setValue('100')
+    await wrapper.find('[data-testid="usage-grant-submit"]').trigger('submit')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    finish({ balance: 350.5 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-budget-balance"]').text()).toContain('40')
+    expect(wrapper.find('[data-testid="usage-grant-done"]').exists()).toBe(false)
+    expect(useUsageStore().principals.find((p) => p.id === 12)?.balance).toBe(350.5)
 })

@@ -84,7 +84,11 @@ function commit(): void {
 }
 
 function setWindow(event: Event): void {
-    draft.value.window = (event.target as HTMLSelectElement).value as LimitWindow
+    const window = (event.target as HTMLSelectElement).value as LimitWindow
+    if (window !== draft.value.window) {
+        draft.value.window_size = 1
+    }
+    draft.value.window = window
     commit()
 }
 

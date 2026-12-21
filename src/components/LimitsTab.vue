@@ -32,6 +32,12 @@ const saveError = ref<string | null>(null)
 const saved = ref(false)
 
 const principalId = computed(() => store.selectedPrincipalId)
+let selectionVersion = 0
+const loadedId = ref<number | null>(null)
+
+function isCurrent(id: number, version: number): boolean {
+    return principalId.value === id && selectionVersion === version
+}
 
 /**
  * The name of the principal the panel is scoped to, for its own heading.
@@ -111,15 +117,21 @@ function toInput(limit: UsageLimitDraft): UsageLimitRow {
     }
 }
 
-async function load(id: number): Promise<void> {
+async function load(id: number, version: number): Promise<void> {
+    if (!isCurrent(id, version)) return
+    loadedId.value = null
     loading.value = true
     loadError.value = null
     saved.value = false
     try {
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
+        if (!isCurrent(id, version)) return
+        if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
         detail.value = response
+        loadedId.value = id
         rows.value = (response.limits ?? []).map((limit) => ({ ...limit }))
     } catch (e) {
+        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
@@ -128,7 +140,7 @@ async function load(id: number): Promise<void> {
         detail.value = null
         rows.value = []
     } finally {
-        loading.value = false
+        if (isCurrent(id, version)) loading.value = false
     }
 }
 
@@ -163,9 +175,10 @@ function removeRow(index: number): void {
 
 async function save(): Promise<void> {
     const id = principalId.value
-    if (id === null) {
+    if (id === null || loadedId.value !== id || loading.value || saving.value) {
         return
     }
+    const version = selectionVersion
     saving.value = true
     saveError.value = null
     saved.value = false
@@ -176,30 +189,39 @@ async function save(): Promise<void> {
         // The server answers with the rows it stored, but the figures it
         // computed come with the principal's own read — so the panel asks
         // for them again instead of showing the drafts' stale ones.
-        await load(id)
-        saved.value = true
+        if (!isCurrent(id, version)) return
+        await load(id, version)
+        if (isCurrent(id, version) && loadedId.value === id) saved.value = true
     } catch (e) {
+        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
         saveError.value = messageOf(e)
     } finally {
-        saving.value = false
+        if (isCurrent(id, version)) saving.value = false
     }
 }
 
 watch(
     principalId,
     (id) => {
+        selectionVersion++
+        loadedId.value = null
+        loading.value = false
+        saving.value = false
+        saved.value = false
+        saveError.value = null
+        loadError.value = null
         detail.value = null
         rows.value = []
         if (id === null) {
             return
         }
-        void load(id)
+        void load(id, selectionVersion)
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
 )
 
 /**
@@ -387,7 +409,7 @@ onMounted(() => {
                     <button
                         type="button"
                         class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                        :disabled="saving"
+                        :disabled="saving || loading || loadedId !== principalId"
                         data-testid="usage-limits-save"
                         @click="save"
                     >

@@ -59,6 +59,15 @@ function mountTab(options: HostOptions = {}, selectedPrincipalId: number | null 
 }
 
 describe('LimitsTab', () => {
+    it('refuses to edit details returned for a different principal', async () => {
+        const { wrapper } = mountTab({
+            get: { '/usage/principals/12': () => ({ ...detailResponse, principal: { id: 13 } }) },
+        })
+        await flushPromises()
+        expect(wrapper.text()).toContain('The response belongs to a different principal.')
+        expect(wrapper.find('[data-testid="usage-limits-save"]').exists()).toBe(false)
+    })
+
     it('asks for a principal before it shows a limit', async () => {
         const { wrapper, host } = mountTab({}, null)
         await flushPromises()
@@ -487,5 +496,25 @@ describe('the limits that govern a principal', () => {
         await flushPromises()
         const banner = wrapper.find('[data-testid="usage-limits-applies-default"]')
         expect(banner.text()).toContain('the default for users')
+    })
+})
+
+it('keeps the selected limits when an earlier request finishes late', async () => {
+    let finish!: (value: typeof detailResponse) => void
+    const late = new Promise<typeof detailResponse>((resolve) => { finish = resolve })
+    const other = { ...detailResponse, principal: { id: 13, type: 'group', name: 'Group B' },
+        limits: [{ ...detailResponse.limits[0], cap: 40 }] }
+    const { wrapper, host } = mountTab({
+        get: { '/usage/principals/12': () => late, '/usage/principals/13': () => other },
+        put: { '/usage/principals/13/limits': () => ({ limits: other.limits }) },
+    })
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    finish(detailResponse)
+    await flushPromises()
+    await wrapper.find('[data-testid="usage-limits-save"]').trigger('click')
+    await flushPromises()
+    expect(host.api.put).toHaveBeenCalledWith('/usage/principals/13/limits', {
+        limits: [expect.objectContaining({ cap: 40 })],
     })
 })
