@@ -518,3 +518,31 @@ it('keeps the selected limits when an earlier request finishes late', async () =
         limits: [expect.objectContaining({ cap: 40 })],
     })
 })
+
+it('reloads saved limits after returning to a principal with a pending write', async () => {
+    let finish!: (value: unknown) => void
+    const put = new Promise((resolve) => { finish = resolve })
+    let cap = 10000
+    const { wrapper, host } = mountTab({
+        get: {
+            '/usage/principals/12': () => ({ ...detailResponse, limits: [{ ...detailResponse.limits[0], cap }] }),
+            '/usage/principals/13': () => ({ ...detailResponse, principal: { id: 13, type: 'user', name: 'B' } }),
+        },
+        put: { '/usage/principals/12/limits': () => put },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-limits-save"]').trigger('click')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    useUsageStore().selectedPrincipalId = 12
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-limits-save"]').exists()).toBe(false)
+    expect(host.api.get.mock.calls.filter(([path]) => path === '/usage/principals/12')).toHaveLength(1)
+    cap = 12345
+    finish({ limits: [] })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-limits-save"]').trigger('click')
+    expect(host.api.put).toHaveBeenLastCalledWith('/usage/principals/12/limits', {
+        limits: [expect.objectContaining({ cap: 12345 })],
+    })
+})

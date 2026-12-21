@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PluginHostContext } from '../shims'
 import type { UsageBalanceResponse, UsagePrincipalDetail } from '../types'
+import { principalWrites } from '../lib/principal-writes'
 import { creditsPath, principalPath } from '../lib/usage-api'
 import { isForbidden, messageOf } from '../lib/errors'
 import { formatCredits } from '../lib/format'
@@ -15,6 +16,7 @@ const { t, locale } = useI18n()
 const store = useUsageStore()
 
 const principalId = computed(() => store.selectedPrincipalId)
+const writes = principalWrites()
 let selectionVersion = 0
 const loadedId = ref<number | null>(null)
 
@@ -64,6 +66,8 @@ async function load(id: number, version: number): Promise<void> {
     loadError.value = null
     granted.value = false
     try {
+        await writes.wait(id)
+        if (!isCurrent(id, version)) return
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
         if (!isCurrent(id, version)) return
         if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
@@ -86,7 +90,7 @@ async function load(id: number, version: number): Promise<void> {
 
 async function grant(): Promise<void> {
     const id = principalId.value
-    if (id === null || loadedId.value !== id || granting.value) {
+    if (id === null || loadedId.value !== id || granting.value || writes.has(id)) {
         return
     }
     if (amount.value === null || amount.value === 0) {
@@ -98,10 +102,10 @@ async function grant(): Promise<void> {
     actionError.value = null
     granted.value = false
     try {
-        const response = await props.hostContext.api.put<UsageBalanceResponse>(
+        const response = await writes.run(id, () => props.hostContext.api.put<UsageBalanceResponse>(
             creditsPath(id),
             { amount: amount.value, note: note.value },
-        )
+        ))
         store.updateBalance(id, response.balance)
         if (!isCurrent(id, version)) return
         balance.value = response.balance
@@ -274,7 +278,7 @@ watch(
                     <button
                         type="submit"
                         class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                        :disabled="granting || loadedId !== principalId"
+                        :disabled="granting || loadedId !== principalId || (principalId !== null && writes.has(principalId))"
                         data-testid="usage-grant-submit"
                     >
                         {{ granting ? t('Granting…') : t('Grant') }}
