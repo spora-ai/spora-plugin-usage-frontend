@@ -1,9 +1,10 @@
 import { shallowReactive } from 'vue'
-import { messageOf } from './errors'
+import { isForbidden, messageOf } from './errors'
 
 /** Serialize writes per principal and let a returning selection wait for them. */
 export function principalWrites() {
     const pending = shallowReactive(new Map<number, Promise<unknown>>())
+    const failures = new Map<number, string>()
 
     function has(id: number): boolean {
         return pending.has(id)
@@ -11,22 +12,26 @@ export function principalWrites() {
 
     async function run<T>(id: number, write: () => Promise<T>): Promise<T> {
         if (pending.has(id)) throw new Error('A write is already pending.')
-        const operation = write().finally(() => pending.delete(id))
+        failures.delete(id)
+        const operation = write().catch((error: unknown) => {
+            if (!isForbidden(error)) failures.set(id, messageOf(error))
+            throw error
+        }).finally(() => pending.delete(id))
         pending.set(id, operation)
         return operation
     }
 
     /** A returning panel reloads the account even if its previous write failed. */
-    async function wait(id: number): Promise<string | null> {
-        const operation = pending.get(id)
-        if (!operation) return null
-        try {
-            await operation
-            return null
-        } catch (error) {
-            return messageOf(error)
-        }
+    async function wait(id: number): Promise<void> {
+        await pending.get(id)?.catch(() => undefined)
     }
 
-    return { has, run, wait }
+    /** Only the panel that actually displays a failure consumes it. */
+    function takeError(id: number): string | null {
+        const error = failures.get(id)
+        failures.delete(id)
+        return error ?? null
+    }
+
+    return { has, run, wait, takeError }
 }

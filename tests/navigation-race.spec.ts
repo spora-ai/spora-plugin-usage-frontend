@@ -120,3 +120,23 @@ it('honours an admin denial even after leaving Limits', async () => {
     await flushPromises()
     expect(useUsageStore().adminDenied).toBe(true)
 })
+
+it.each([true, false])('shows a rejected save once when the panel was absent: %s', async (absent) => {
+    const { open, fail } = fixture()
+    let tab = open(LimitsTab)
+    await flushPromises()
+    await tab.get('[data-testid="usage-limits-save"]').trigger('click')
+    if (absent) tab.unmount()
+    fail(new Error('Save rejected'))
+    await flushPromises()
+    if (absent) {
+        tab = open(LimitsTab)
+        await flushPromises()
+    }
+    expect(tab.get('[data-testid="usage-limits-save-error"]').text()).toBe('Save rejected')
+    tab.unmount()
+    tab = open(LimitsTab)
+    await flushPromises()
+    expect(tab.find('[data-testid="usage-limits-save-error"]').exists()).toBe(false)
+    tab.unmount()
+})

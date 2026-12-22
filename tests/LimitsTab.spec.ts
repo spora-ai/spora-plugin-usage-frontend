@@ -508,8 +508,11 @@ it('keeps the selected limits when an earlier request finishes late', async () =
         get: { '/usage/principals/12': () => late, '/usage/principals/13': () => other },
         put: { '/usage/principals/13/limits': () => ({ limits: other.limits }) },
     })
+    await flushPromises()
+    expect(host.api.get).toHaveBeenCalledWith('/usage/principals/12')
     useUsageStore().selectedPrincipalId = 13
     await flushPromises()
+    expect(host.api.get).toHaveBeenCalledWith('/usage/principals/13')
     finish(detailResponse)
     await flushPromises()
     await wrapper.find('[data-testid="usage-limits-save"]').trigger('click')

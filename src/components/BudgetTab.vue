@@ -67,15 +67,15 @@ async function load(id: number, version: number): Promise<void> {
     loadError.value = null
     granted.value = false
     try {
-        const grantError = await writes.wait(id)
+        await writes.wait(id)
         if (!isCurrent(id, version)) return
-        actionError.value = grantError
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
         if (!isCurrent(id, version)) return
         if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
         loadedId.value = id
         detailName.value = response.principal.name
         balance.value = response.balance
+        actionError.value = writes.takeError(id)
     } catch (e) {
         if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
@@ -119,7 +119,7 @@ async function grant(): Promise<void> {
             store.markAdminDenied()
             return
         }
-        if (isCurrent(id, version)) actionError.value = messageOf(e)
+        if (isCurrent(id, version)) actionError.value = writes.takeError(id) ?? messageOf(e)
     } finally {
         if (isCurrent(id, version)) granting.value = false
     }
