@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PluginHostContext } from '../shims'
 import type {
@@ -10,7 +10,7 @@ import type {
     UsageLimitsResponse,
     UsagePrincipalDetail,
 } from '../types'
-import { principalWrites } from '../lib/principal-writes'
+import { useLimitWrites } from '../stores/principal-writes'
 import { limitsPath, principalPath } from '../lib/usage-api'
 import { isForbidden, messageOf } from '../lib/errors'
 import { formatCredits, formatTokens } from '../lib/format'
@@ -33,8 +33,9 @@ const saveError = ref<string | null>(null)
 const saved = ref(false)
 
 const principalId = computed(() => store.selectedPrincipalId)
-const writes = principalWrites()
+const writes = useLimitWrites()
 let selectionVersion = 0
+onBeforeUnmount(() => { selectionVersion++ })
 const loadedId = ref<number | null>(null)
 
 function isCurrent(id: number, version: number): boolean {
@@ -126,8 +127,9 @@ async function load(id: number, version: number): Promise<void> {
     loadError.value = null
     saved.value = false
     try {
-        await writes.wait(id)
+        const writeError = await writes.wait(id)
         if (!isCurrent(id, version)) return
+        saveError.value = writeError
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
         if (!isCurrent(id, version)) return
         if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
@@ -197,12 +199,11 @@ async function save(): Promise<void> {
         await load(id, version)
         if (isCurrent(id, version) && loadedId.value === id) saved.value = true
     } catch (e) {
-        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
-        saveError.value = messageOf(e)
+        if (isCurrent(id, version)) saveError.value = messageOf(e)
     } finally {
         if (isCurrent(id, version)) saving.value = false
     }

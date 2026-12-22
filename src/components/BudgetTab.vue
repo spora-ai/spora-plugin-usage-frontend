@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PluginHostContext } from '../shims'
 import type { UsageBalanceResponse, UsagePrincipalDetail } from '../types'
-import { principalWrites } from '../lib/principal-writes'
+import { useGrantWrites } from '../stores/principal-writes'
 import { creditsPath, principalPath } from '../lib/usage-api'
 import { isForbidden, messageOf } from '../lib/errors'
 import { formatCredits } from '../lib/format'
@@ -16,8 +16,9 @@ const { t, locale } = useI18n()
 const store = useUsageStore()
 
 const principalId = computed(() => store.selectedPrincipalId)
-const writes = principalWrites()
+const writes = useGrantWrites()
 let selectionVersion = 0
+onBeforeUnmount(() => { selectionVersion++ })
 const loadedId = ref<number | null>(null)
 
 function isCurrent(id: number, version: number): boolean {
@@ -66,8 +67,9 @@ async function load(id: number, version: number): Promise<void> {
     loadError.value = null
     granted.value = false
     try {
-        await writes.wait(id)
+        const grantError = await writes.wait(id)
         if (!isCurrent(id, version)) return
+        actionError.value = grantError
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
         if (!isCurrent(id, version)) return
         if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
@@ -113,12 +115,11 @@ async function grant(): Promise<void> {
         clearAmount()
         note.value = ''
     } catch (e) {
-        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
-        actionError.value = messageOf(e)
+        if (isCurrent(id, version)) actionError.value = messageOf(e)
     } finally {
         if (isCurrent(id, version)) granting.value = false
     }
