@@ -4,11 +4,13 @@ import { createPinia, setActivePinia } from 'pinia'
 import BudgetTab from '../src/components/BudgetTab.vue'
 import LimitsTab from '../src/components/LimitsTab.vue'
 import { useUsageStore } from '../src/stores/usage'
+import { useGrantWrites, useLimitWrites } from '../src/stores/principal-writes'
 import { buildHost, forbidden } from './helpers/host'
 
 function fixture() {
     let balance = 250
     let cap = 100
+    let readFails = false
     let finish!: () => void
     let fail!: (error: Error) => void
     const pending = new Promise<void>((resolve, reject) => {
@@ -23,10 +25,13 @@ function fixture() {
         isAdmin: true,
         get: {
             '/usage/principals': () => ({ principals: [{ id: 12, type: 'user', name: 'A', balance }] }),
-            '/usage/principals/12': () => ({
-                principal: { id: 12, type: 'user', name: 'A' }, balance,
-                limits: [row()], spend: { credits_30d: 0, total_tokens_30d: 0 },
-            }),
+            '/usage/principals/12': () => {
+                if (readFails) throw new Error('Load unavailable')
+                return {
+                    principal: { id: 12, type: 'user', name: 'A' }, balance,
+                    limits: [row()], spend: { credits_30d: 0, total_tokens_30d: 0 },
+                }
+            },
             '/usage/defaults': () => ({ defaults: { all: [], user: [], group: [] } }),
         },
         put: {
@@ -50,7 +55,7 @@ function fixture() {
         global: { plugins: [pinia] },
     })
     const reads = () => host.api.get.mock.calls.filter(([path]) => path === '/usage/principals/12')
-    return { host, open, finish, fail, reads }
+    return { host, open, finish, fail, reads, failReads: (value: boolean) => { readFails = value } }
 }
 
 it('waits for a grant after returning to Budget', async () => {
@@ -138,5 +143,44 @@ it.each([true, false])('shows a rejected save once when the panel was absent: %s
     tab = open(LimitsTab)
     await flushPromises()
     expect(tab.find('[data-testid="usage-limits-save-error"]').exists()).toBe(false)
+    tab.unmount()
+})
+
+it.each(['budget', 'limits'] as const)('retains the %s write error through a failed reload', async (kind) => {
+    const { open, fail, failReads } = fixture()
+    const component = kind === 'budget' ? BudgetTab : LimitsTab
+    const writes = kind === 'budget' ? useGrantWrites() : useLimitWrites()
+    const errorSelector = kind === 'budget' ? '[data-testid="usage-budget-action-error"]' : '[data-testid="usage-limits-save-error"]'
+    const loadSelector = kind === 'budget' ? '[data-testid="usage-budget-error"]' : '[data-testid="usage-limits-error"]'
+    let tab = open(component)
+    await flushPromises()
+    if (kind === 'budget') {
+        await tab.get('[data-testid="usage-grant-amount"]').setValue('100')
+        await tab.get('[data-testid="usage-grant-form"]').trigger('submit')
+    } else {
+        await tab.get('[data-testid="usage-limits-save"]').trigger('click')
+    }
+    tab.unmount()
+    fail(new Error('Write rejected'))
+    await flushPromises()
+    await writes.run(99, async () => { throw new Error('Other principal') }).catch(() => undefined)
+    failReads(true)
+    tab = open(component)
+    await flushPromises()
+    expect(tab.get(loadSelector).text()).toContain('Load unavailable')
+    expect(tab.get(errorSelector).text()).toBe('Write rejected')
+    expect(writes.peekError(12)).toBe('Write rejected')
+    expect(writes.peekError(99)).toBe('Other principal')
+    tab.unmount()
+    failReads(false)
+    tab = open(component)
+    await flushPromises()
+    expect(tab.get(errorSelector).text()).toBe('Write rejected')
+    expect(writes.peekError(12)).toBeNull()
+    tab.unmount()
+    tab = open(component)
+    await flushPromises()
+    expect(tab.find(errorSelector).exists()).toBe(false)
+    expect(writes.peekError(99)).toBe('Other principal')
     tab.unmount()
 })

@@ -143,6 +143,7 @@ async function load(id: number, version: number): Promise<void> {
             return
         }
         loadError.value = messageOf(e)
+        saveError.value = writes.peekError(id)
         detail.value = null
         rows.value = []
     } finally {
@@ -276,7 +277,8 @@ onMounted(() => {
             class="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
             data-testid="usage-limits-error"
         >
-            {{ t('Failed to load limits: {error}', { error: loadError }) }}
+            <div>{{ t('Failed to load limits: {error}', { error: loadError }) }}</div>
+            <div v-if="saveError" data-testid="usage-limits-save-error">{{ saveError }}</div>
         </div>
 
         <template v-else>

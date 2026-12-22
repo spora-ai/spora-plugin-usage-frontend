@@ -26,12 +26,17 @@ export function principalWrites() {
         await pending.get(id)?.catch(() => undefined)
     }
 
-    /** Only the panel that actually displays a failure consumes it. */
+    /** Display a failure without consuming it during a failed reload. */
+    function peekError(id: number): string | null {
+        return failures.get(id) ?? null
+    }
+
+    /** Consume the failure after a successful reload. */
     function takeError(id: number): string | null {
         const error = failures.get(id)
         failures.delete(id)
         return error ?? null
     }
 
-    return { has, run, wait, takeError }
+    return { has, run, wait, peekError, takeError }
 }

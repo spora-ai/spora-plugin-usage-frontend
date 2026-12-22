@@ -83,6 +83,7 @@ async function load(id: number, version: number): Promise<void> {
             return
         }
         loadError.value = messageOf(e)
+        actionError.value = writes.peekError(id)
         detailName.value = null
         balance.value = null
     } finally {
@@ -207,7 +208,8 @@ watch(
             class="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
             data-testid="usage-budget-error"
         >
-            {{ t('Failed to load usage: {error}', { error: loadError }) }}
+            <div>{{ t('Failed to load usage: {error}', { error: loadError }) }}</div>
+            <div v-if="actionError" data-testid="usage-budget-action-error">{{ actionError }}</div>
         </div>
 
         <template v-else>
