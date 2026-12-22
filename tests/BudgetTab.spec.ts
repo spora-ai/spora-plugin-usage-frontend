@@ -45,6 +45,15 @@ function mountTab(options: HostOptions = {}, selectedPrincipalId: number | null 
 }
 
 describe('BudgetTab', () => {
+    it('refuses to edit details returned for a different principal', async () => {
+        const { wrapper } = mountTab({
+            get: { '/usage/principals/12': () => ({ ...detailResponse, principal: { id: 13 } }) },
+        })
+        await flushPromises()
+        expect(wrapper.text()).toContain('The response belongs to a different principal.')
+        expect(wrapper.find('[data-testid="usage-grant-submit"]').exists()).toBe(false)
+    })
+
     it('asks for a principal before it shows a balance', async () => {
         const { wrapper, host } = mountTab({}, null)
         await flushPromises()
@@ -270,4 +279,73 @@ describe('BudgetTab', () => {
         expect(useUsageStore().adminDenied).toBe(true)
         expect(wrapper.find('[data-testid="usage-budget-action-error"]').exists()).toBe(false)
     })
+})
+
+it('ignores a grant response after switching principals while updating the original balance', async () => {
+    let finish!: (value: { balance: number }) => void
+    const late = new Promise<{ balance: number }>((resolve) => { finish = resolve })
+    const { wrapper } = mountTab({
+        get: { '/usage/principals/13': () => ({
+            ...detailResponse, principal: { id: 13, type: 'group', name: 'Group B' }, balance: 40,
+        }) },
+        put: { '/usage/principals/12/credits': () => late },
+    })
+    await flushPromises()
+    await wrapper.find('[data-testid="usage-grant-amount"]').setValue('100')
+    await wrapper.find('[data-testid="usage-grant-submit"]').trigger('submit')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    finish({ balance: 350.5 })
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-budget-balance"]').text()).toContain('40')
+    expect(wrapper.find('[data-testid="usage-grant-done"]').exists()).toBe(false)
+    expect(useUsageStore().principals.find((p) => p.id === 12)?.balance).toBe(350.5)
+})
+
+it('waits for a grant when returning to its principal and shows the updated balance', async () => {
+    let finish!: (value: { balance: number }) => void
+    const put = new Promise<{ balance: number }>((resolve) => { finish = resolve })
+    let balance = 250.5
+    const { wrapper, host } = mountTab({
+        get: {
+            '/usage/principals/12': () => ({ ...detailResponse, balance }),
+            '/usage/principals/13': () => ({ ...detailResponse, principal: { id: 13, name: 'B', type: 'user' } }),
+        },
+        put: { '/usage/principals/12/credits': () => put },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-grant-amount"]').setValue('100')
+    await wrapper.get('[data-testid="usage-grant-form"]').trigger('submit')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    useUsageStore().selectedPrincipalId = 12
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-grant-form"]').exists()).toBe(false)
+    expect(host.api.get.mock.calls.filter(([path]) => path === '/usage/principals/12')).toHaveLength(1)
+    balance = 350.5
+    finish({ balance })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="usage-budget-balance"]').text()).toContain('350.5')
+    expect(host.api.put).toHaveBeenCalledTimes(1)
+})
+
+it('leaves the selected principal and its draft intact when another grant completes', async () => {
+    let finish!: (value: { balance: number }) => void
+    const put = new Promise<{ balance: number }>((resolve) => { finish = resolve })
+    const { wrapper } = mountTab({
+        get: {
+            '/usage/principals/13': () => ({ ...detailResponse, principal: { id: 13, type: 'user', name: 'B' }, balance: 42 }),
+        },
+        put: { '/usage/principals/12/credits': () => put },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-grant-amount"]').setValue('100')
+    await wrapper.get('[data-testid="usage-grant-form"]').trigger('submit')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-grant-amount"]').setValue('7')
+    finish({ balance: 350.5 })
+    await flushPromises()
+    expect(wrapper.get('[data-testid="usage-budget-balance"]').text()).toContain('42')
+    expect((wrapper.get('[data-testid="usage-grant-amount"]').element as HTMLInputElement).value).toBe('7')
 })

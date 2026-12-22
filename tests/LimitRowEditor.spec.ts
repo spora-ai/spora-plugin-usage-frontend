@@ -153,3 +153,9 @@ describe('LimitRowEditor', () => {
         expect(limit.cap).toBe(10000)
     })
 })
+
+it('resets the size when changing a rolling window to a month', async () => {
+    const wrapper = mountEditor({ window: 'rolling', window_size: 6 })
+    await wrapper.find('[data-testid="usage-limit-window-0"]').setValue('month')
+    expect(changedRow(wrapper).window_size).toBe(1)
+})

@@ -59,6 +59,15 @@ function mountTab(options: HostOptions = {}, selectedPrincipalId: number | null 
 }
 
 describe('LimitsTab', () => {
+    it('refuses to edit details returned for a different principal', async () => {
+        const { wrapper } = mountTab({
+            get: { '/usage/principals/12': () => ({ ...detailResponse, principal: { id: 13 } }) },
+        })
+        await flushPromises()
+        expect(wrapper.text()).toContain('The response belongs to a different principal.')
+        expect(wrapper.find('[data-testid="usage-limits-save"]').exists()).toBe(false)
+    })
+
     it('asks for a principal before it shows a limit', async () => {
         const { wrapper, host } = mountTab({}, null)
         await flushPromises()
@@ -487,5 +496,56 @@ describe('the limits that govern a principal', () => {
         await flushPromises()
         const banner = wrapper.find('[data-testid="usage-limits-applies-default"]')
         expect(banner.text()).toContain('the default for users')
+    })
+})
+
+it('keeps the selected limits when an earlier request finishes late', async () => {
+    let finish!: (value: typeof detailResponse) => void
+    const late = new Promise<typeof detailResponse>((resolve) => { finish = resolve })
+    const other = { ...detailResponse, principal: { id: 13, type: 'group', name: 'Group B' },
+        limits: [{ ...detailResponse.limits[0], cap: 40 }] }
+    const { wrapper, host } = mountTab({
+        get: { '/usage/principals/12': () => late, '/usage/principals/13': () => other },
+        put: { '/usage/principals/13/limits': () => ({ limits: other.limits }) },
+    })
+    await flushPromises()
+    expect(host.api.get).toHaveBeenCalledWith('/usage/principals/12')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    expect(host.api.get).toHaveBeenCalledWith('/usage/principals/13')
+    finish(detailResponse)
+    await flushPromises()
+    await wrapper.find('[data-testid="usage-limits-save"]').trigger('click')
+    await flushPromises()
+    expect(host.api.put).toHaveBeenCalledWith('/usage/principals/13/limits', {
+        limits: [expect.objectContaining({ cap: 40 })],
+    })
+})
+
+it('reloads saved limits after returning to a principal with a pending write', async () => {
+    let finish!: (value: unknown) => void
+    const put = new Promise((resolve) => { finish = resolve })
+    let cap = 10000
+    const { wrapper, host } = mountTab({
+        get: {
+            '/usage/principals/12': () => ({ ...detailResponse, limits: [{ ...detailResponse.limits[0], cap }] }),
+            '/usage/principals/13': () => ({ ...detailResponse, principal: { id: 13, type: 'user', name: 'B' } }),
+        },
+        put: { '/usage/principals/12/limits': () => put },
+    })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-limits-save"]').trigger('click')
+    useUsageStore().selectedPrincipalId = 13
+    await flushPromises()
+    useUsageStore().selectedPrincipalId = 12
+    await flushPromises()
+    expect(wrapper.find('[data-testid="usage-limits-save"]').exists()).toBe(false)
+    expect(host.api.get.mock.calls.filter(([path]) => path === '/usage/principals/12')).toHaveLength(1)
+    cap = 12345
+    finish({ limits: [] })
+    await flushPromises()
+    await wrapper.get('[data-testid="usage-limits-save"]').trigger('click')
+    expect(host.api.put).toHaveBeenLastCalledWith('/usage/principals/12/limits', {
+        limits: [expect.objectContaining({ cap: 12345 })],
     })
 })

@@ -341,10 +341,8 @@ describe('OverviewTab as an admin', () => {
         await flushPromises()
         await flushPromises()
 
-        // A principal without a pool and a principal whose pool ran dry.
-        expect(wrapper.find('[data-testid="usage-install-empty-pool-34"]').text()).toContain(
-            'No credit pool',
-        )
+        // An unconfigured pool does not block spending.
+        expect(wrapper.find('[data-testid="usage-install-empty-pool-34"]').exists()).toBe(false)
         expect(wrapper.find('[data-testid="usage-install-empty-pool-56"]').text()).toContain(
             'Grace Hopper',
         )

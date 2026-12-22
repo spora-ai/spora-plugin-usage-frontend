@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useI18n } from 'vue-i18n'
 import type { PluginHostContext } from '../shims'
 import type {
@@ -10,6 +10,7 @@ import type {
     UsageLimitsResponse,
     UsagePrincipalDetail,
 } from '../types'
+import { useLimitWrites } from '../stores/principal-writes'
 import { limitsPath, principalPath } from '../lib/usage-api'
 import { isForbidden, messageOf } from '../lib/errors'
 import { formatCredits, formatTokens } from '../lib/format'
@@ -32,6 +33,14 @@ const saveError = ref<string | null>(null)
 const saved = ref(false)
 
 const principalId = computed(() => store.selectedPrincipalId)
+const writes = useLimitWrites()
+let selectionVersion = 0
+onBeforeUnmount(() => { selectionVersion++ })
+const loadedId = ref<number | null>(null)
+
+function isCurrent(id: number, version: number): boolean {
+    return principalId.value === id && selectionVersion === version
+}
 
 /**
  * The name of the principal the panel is scoped to, for its own heading.
@@ -111,24 +120,34 @@ function toInput(limit: UsageLimitDraft): UsageLimitRow {
     }
 }
 
-async function load(id: number): Promise<void> {
+async function load(id: number, version: number): Promise<void> {
+    if (!isCurrent(id, version)) return
+    loadedId.value = null
     loading.value = true
     loadError.value = null
     saved.value = false
     try {
+        await writes.wait(id)
+        if (!isCurrent(id, version)) return
         const response = await props.hostContext.api.get<UsagePrincipalDetail>(principalPath(id))
+        if (!isCurrent(id, version)) return
+        if (response.principal.id !== id) throw new Error(t('The response belongs to a different principal.'))
         detail.value = response
+        loadedId.value = id
         rows.value = (response.limits ?? []).map((limit) => ({ ...limit }))
+        saveError.value = writes.takeError(id)
     } catch (e) {
+        if (!isCurrent(id, version)) return
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
         loadError.value = messageOf(e)
+        saveError.value = writes.peekError(id)
         detail.value = null
         rows.value = []
     } finally {
-        loading.value = false
+        if (isCurrent(id, version)) loading.value = false
     }
 }
 
@@ -163,43 +182,52 @@ function removeRow(index: number): void {
 
 async function save(): Promise<void> {
     const id = principalId.value
-    if (id === null) {
+    if (id === null || loadedId.value !== id || loading.value || saving.value || writes.has(id)) {
         return
     }
+    const version = selectionVersion
     saving.value = true
     saveError.value = null
     saved.value = false
     try {
-        await props.hostContext.api.put<UsageLimitsResponse>(limitsPath(id), {
+        await writes.run(id, () => props.hostContext.api.put<UsageLimitsResponse>(limitsPath(id), {
             limits: rows.value.map(toInput),
-        })
+        }))
         // The server answers with the rows it stored, but the figures it
         // computed come with the principal's own read — so the panel asks
         // for them again instead of showing the drafts' stale ones.
-        await load(id)
-        saved.value = true
+        if (!isCurrent(id, version)) return
+        await load(id, version)
+        if (isCurrent(id, version) && loadedId.value === id) saved.value = true
     } catch (e) {
         if (isForbidden(e)) {
             store.markAdminDenied()
             return
         }
-        saveError.value = messageOf(e)
+        if (isCurrent(id, version)) saveError.value = writes.takeError(id) ?? messageOf(e)
     } finally {
-        saving.value = false
+        if (isCurrent(id, version)) saving.value = false
     }
 }
 
 watch(
     principalId,
     (id) => {
+        selectionVersion++
+        loadedId.value = null
+        loading.value = false
+        saving.value = false
+        saved.value = false
+        saveError.value = null
+        loadError.value = null
         detail.value = null
         rows.value = []
         if (id === null) {
             return
         }
-        void load(id)
+        void load(id, selectionVersion)
     },
-    { immediate: true },
+    { immediate: true, flush: 'sync' },
 )
 
 /**
@@ -249,7 +277,8 @@ onMounted(() => {
             class="rounded-lg border border-destructive/30 bg-destructive/5 p-4 text-sm text-destructive"
             data-testid="usage-limits-error"
         >
-            {{ t('Failed to load limits: {error}', { error: loadError }) }}
+            <div>{{ t('Failed to load limits: {error}', { error: loadError }) }}</div>
+            <div v-if="saveError" data-testid="usage-limits-save-error">{{ saveError }}</div>
         </div>
 
         <template v-else>
@@ -387,7 +416,7 @@ onMounted(() => {
                     <button
                         type="button"
                         class="rounded-lg bg-primary px-4 py-2 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
-                        :disabled="saving"
+                        :disabled="saving || loading || loadedId !== principalId || (principalId !== null && writes.has(principalId))"
                         data-testid="usage-limits-save"
                         @click="save"
                     >
