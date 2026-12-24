@@ -166,6 +166,12 @@ function setKind(event: Event): void {
         minuteText.value = '0'
     }
 
+    // Kind changes clear rates that no longer apply. Reset their editable
+    // text too, so switching back cannot resurrect an old in-progress value.
+    for (const field of priceFields) {
+        texts.value[field] = String(draft.value[field])
+    }
+
     commit()
 }
 
@@ -324,17 +330,18 @@ function setMinutePrice(event: Event): void {
             <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td
-            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per input token', { value: formatExactPrice(draft.input_price, locale) })"
         >
             <label
+                v-if="draft.kind !== 'speech'"
                 class="sr-only"
                 :for="`${idPrefix}-price-input-${index}`"
             >
                 {{ t('Input') }}
             </label>
             <input
+                v-if="draft.kind !== 'speech'"
                 :id="`${idPrefix}-price-input-${index}`"
                 type="number"
                 min="0"
@@ -345,24 +352,27 @@ function setMinutePrice(event: Event): void {
                 @input="setPrice('input_price', $event)"
             >
             <div
+                v-if="draft.kind !== 'speech'"
                 class="mt-0.5 text-xs text-muted-foreground"
                 :data-testid="`usage-price-input-million-${index}`"
             >
                 {{ formatPricePerMillion(draft.input_price, locale) }}
             </div>
+            <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td
-            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per output token', { value: formatExactPrice(draft.output_price, locale) })"
         >
             <label
+                v-if="draft.kind !== 'speech'"
                 class="sr-only"
                 :for="`${idPrefix}-price-output-${index}`"
             >
                 {{ t('Output') }}
             </label>
             <input
+                v-if="draft.kind !== 'speech'"
                 :id="`${idPrefix}-price-output-${index}`"
                 type="number"
                 min="0"
@@ -372,22 +382,24 @@ function setMinutePrice(event: Event): void {
                 :data-testid="`usage-price-output-${index}`"
                 @input="setPrice('output_price', $event)"
             >
-            <div class="mt-0.5 text-xs text-muted-foreground">
+            <div v-if="draft.kind !== 'speech'" class="mt-0.5 text-xs text-muted-foreground">
                 {{ formatPricePerMillion(draft.output_price, locale) }}
             </div>
+            <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td
-            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per cached input token', { value: formatExactPrice(draft.cached_price, locale) })"
         >
             <label
+                v-if="draft.kind !== 'speech'"
                 class="sr-only"
                 :for="`${idPrefix}-price-cached-${index}`"
             >
                 {{ t('Cached') }}
             </label>
             <input
+                v-if="draft.kind !== 'speech'"
                 :id="`${idPrefix}-price-cached-${index}`"
                 type="number"
                 min="0"
@@ -397,22 +409,18 @@ function setMinutePrice(event: Event): void {
                 :data-testid="`usage-price-cached-${index}`"
                 @input="setPrice('cached_price', $event)"
             >
-            <div class="mt-0.5 text-xs text-muted-foreground">
+            <div v-if="draft.kind !== 'speech'" class="mt-0.5 text-xs text-muted-foreground">
                 {{ formatPricePerMillion(draft.cached_price, locale) }}
             </div>
+            <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td
-            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
-            :title="t('{value} credits per call', { value: formatExactPrice(draft.call_price, locale) })"
+            :title="draft.kind === 'speech'
+                ? t('{value} credits per minute', { value: formatExactPrice(draft.minute_price ?? 0, locale) })
+                : t('{value} credits per call', { value: formatExactPrice(draft.call_price, locale) })"
         >
-            <label
-                v-if="draft.kind === 'tool'"
-                class="sr-only"
-                :for="`${idPrefix}-price-call-${index}`"
-            >
-                {{ t('Per call') }}
-            </label>
+            <label v-if="draft.kind === 'tool'" class="sr-only" :for="`${idPrefix}-price-call-${index}`">{{ t('Per call') }}</label>
             <input
                 v-if="draft.kind === 'tool'"
                 :id="`${idPrefix}-price-call-${index}`"
@@ -424,11 +432,8 @@ function setMinutePrice(event: Event): void {
                 :data-testid="`usage-price-call-${index}`"
                 @input="setPrice('call_price', $event)"
             >
-            <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
-        </td>
-        <td v-if="draft.kind === 'speech'" class="py-2 pr-2 text-right">
-            <label class="sr-only" :for="`${idPrefix}-price-minute-${index}`">{{ t('Per minute') }}</label>
             <input
+                v-else-if="draft.kind === 'speech'"
                 :id="`${idPrefix}-price-minute-${index}`"
                 type="number"
                 min="0"
@@ -438,7 +443,8 @@ function setMinutePrice(event: Event): void {
                 :data-testid="`usage-price-minute-${index}`"
                 @input="setMinutePrice"
             >
-            <div class="mt-0.5 text-xs text-muted-foreground">{{ t('credits per minute') }}</div>
+            <div v-if="draft.kind === 'speech'" class="mt-0.5 text-xs text-muted-foreground">{{ t('credits per minute') }}</div>
+            <span v-else-if="draft.kind === 'model'" class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td class="py-2">
             <button

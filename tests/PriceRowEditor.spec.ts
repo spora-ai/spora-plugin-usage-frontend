@@ -113,6 +113,27 @@ describe('PriceRowEditor', () => {
         expect(changes?.at(-1)?.[0]).toMatchObject({ kind: 'speech', minute_price: 0 })
     })
 
+    it('resets cleared numeric text when switching kinds more than once', async () => {
+        const wrapper = mountEditor()
+        await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('tool')
+        await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('model')
+
+        expect(wrapper.find<HTMLInputElement>('[data-testid="usage-price-input-0"]').element.value).toBe('0')
+        expect(wrapper.find<HTMLInputElement>('[data-testid="usage-price-output-0"]').element.value).toBe('0')
+        expect(wrapper.find<HTMLInputElement>('[data-testid="usage-price-cached-0"]').element.value).toBe('0')
+    })
+
+    it('keeps speech and model rows aligned with the price table columns', async () => {
+        const wrapper = mountEditor({ kind: 'speech', minute_price: 0.12 })
+        expect(wrapper.findAll('td')).toHaveLength(9)
+        expect(wrapper.find('[data-testid="usage-price-minute-0"]').exists()).toBe(true)
+        expect(wrapper.findAll('td').at(4)?.text()).toContain('Not applicable')
+
+        await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('model')
+        expect(wrapper.findAll('td')).toHaveLength(9)
+        expect(wrapper.find('[data-testid="usage-price-minute-0"]').exists()).toBe(false)
+    })
+
     it('clears the field the new kind cannot store', async () => {
         const wrapper = mountEditor()
         await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('tool')
