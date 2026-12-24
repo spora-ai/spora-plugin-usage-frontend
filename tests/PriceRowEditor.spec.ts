@@ -96,6 +96,9 @@ describe('PriceRowEditor', () => {
             minute_price: 0.12,
         })
         expect(wrapper.find('[data-testid="usage-price-minute-0"]').exists()).toBe(true)
+        expect(wrapper.find('label[for="usage-price-minute-0"]').text()).toBe(
+            'Speech price in credits per minute',
+        )
         expect(wrapper.find('[data-testid="usage-price-input-0"]').exists()).toBe(false)
         expect(wrapper.find('[data-testid="usage-price-provider-0"]').exists()).toBe(true)
 

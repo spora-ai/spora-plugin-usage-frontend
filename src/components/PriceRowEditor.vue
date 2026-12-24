@@ -421,6 +421,13 @@ function setMinutePrice(event: Event): void {
                 : t('{value} credits per call', { value: formatExactPrice(draft.call_price, locale) })"
         >
             <label v-if="draft.kind === 'tool'" class="sr-only" :for="`${idPrefix}-price-call-${index}`">{{ t('Per call') }}</label>
+            <label
+                v-else-if="draft.kind === 'speech'"
+                class="sr-only"
+                :for="`${idPrefix}-price-minute-${index}`"
+            >
+                {{ t('Speech price in credits per minute') }}
+            </label>
             <input
                 v-if="draft.kind === 'tool'"
                 :id="`${idPrefix}-price-call-${index}`"

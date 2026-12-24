@@ -123,6 +123,7 @@
   "This principal has no limits of its own, so {default} applies.": "Dieser Principal hat keine eigenen Grenzwerte, daher gilt {default}.",
   "Tool": "Werkzeug",
   "Speech": "Sprache",
+  "Speech price in credits per minute": "Preis für Sprache in Credits pro Minute",
   "Tool calls": "Werkzeug-Aufrufe",
   "Tool class": "Werkzeugklasse",
   "Top spenders": "Top-Verbraucher",
