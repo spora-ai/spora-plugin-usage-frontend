@@ -83,7 +83,6 @@
   "Overview": "Übersicht",
   "Per call": "Pro Aufruf",
   "Per call / minute": "Pro Aufruf / Minute",
-  "Per minute": "Pro Minute",
   "credits per minute": "Credits pro Minute",
   "Price book": "Preisliste",
   "Prices": "Preise",
@@ -155,5 +154,6 @@
   "{value} credits per cached input token": "{value} Guthaben pro zwischengespeichertem Eingabetoken",
   "{value} credits per call": "{value} Guthaben pro Aufruf",
   "{value} credits per input token": "{value} Guthaben pro Eingabetoken",
+  "{value} credits per minute": "{value} Guthaben pro Minute",
   "{value} credits per output token": "{value} Guthaben pro Ausgabetoken"
 }

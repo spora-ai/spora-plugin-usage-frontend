@@ -83,7 +83,6 @@
   "Overview": "Overview",
   "Per call": "Per call",
   "Per call / minute": "Per call / minute",
-  "Per minute": "Per minute",
   "Price book": "Price book",
   "Prices": "Prices",
   "Prices saved.": "Prices saved.",
@@ -155,5 +154,6 @@
   "{value} credits per cached input token": "{value} credits per cached input token",
   "{value} credits per call": "{value} credits per call",
   "{value} credits per input token": "{value} credits per input token",
+  "{value} credits per minute": "{value} credits per minute",
   "{value} credits per output token": "{value} credits per output token"
 }
