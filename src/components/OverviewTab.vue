@@ -172,6 +172,7 @@ const installError = computed(() => store.principalsError ?? unpricedError.value
  */
 const notBilledModels = computed(() => unpriced.value.not_billed?.models ?? [])
 const notBilledTools = computed(() => unpriced.value.not_billed?.tools ?? [])
+const notBilledSpeech = computed(() => unpriced.value.not_billed?.speech ?? [])
 
 onMounted(async () => {
     await Promise.all([loadOwnPrincipals(), loadSeries()])
@@ -394,7 +395,7 @@ watch(
                         {{ t('Usage recorded with a price but without a charge.') }}
                     </p>
                     <p
-                        v-if="notBilledModels.length === 0 && notBilledTools.length === 0"
+                        v-if="notBilledModels.length === 0 && notBilledTools.length === 0 && notBilledSpeech.length === 0"
                         class="text-sm text-muted-foreground"
                         data-testid="usage-install-not-billed-empty"
                     >
@@ -428,6 +429,16 @@ watch(
                             <span class="text-muted-foreground">
                                 {{ formatTokens(tool.calls, locale) }}
                             </span>
+                        </li>
+                        <li
+                            v-for="(speech, index) in notBilledSpeech"
+                            :key="`${speech.provider}-${speech.model}-${index}`"
+                            class="flex items-baseline justify-between gap-3 text-sm"
+                            :data-testid="`usage-install-not-billed-speech-${index}`"
+                        >
+                            <span class="truncate font-medium">{{ speech.model }}</span>
+                            <span class="truncate text-muted-foreground">{{ speech.provider }}</span>
+                            <span class="text-muted-foreground">{{ formatTokens(speech.calls, locale) }}</span>
                         </li>
                     </ul>
                 </div>

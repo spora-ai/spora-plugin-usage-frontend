@@ -66,6 +66,7 @@ const unpricedResponse = {
             { provider: '', model: 'a-local-model', calls: 1, tokens: 10 },
         ],
         tools: [{ tool_class: 'Spora\\Tools\\EchoTool', tool_name: 'echo', calls: 2 }],
+        speech: [{ provider: 'mistral', model: 'voxtral-mini-latest', calls: 5 }],
     },
 }
 
@@ -374,10 +375,33 @@ describe('OverviewTab as an admin', () => {
         expect(wrapper.find('[data-testid="usage-install-not-billed-tool-0"]').text()).toContain(
             'echo',
         )
+        expect(wrapper.find('[data-testid="usage-install-not-billed-speech-0"]').text()).toContain(
+            'voxtral-mini-latest',
+        )
         // A price row with an empty provider prices every provider, so
         // the model is named without one.
         expect(wrapper.find('[data-testid="usage-install-not-billed-model-1"]').text()).toContain(
             'Any provider',
+        )
+    })
+
+    it('shows principal-paid speech without an empty state when it is the only not-billed usage', async () => {
+        const { wrapper } = mountTab({
+            isAdmin: true,
+            get: {
+                '/usage/unpriced': () => ({
+                    models: [],
+                    tools: [],
+                    not_billed: { models: [], tools: [], speech: [{ provider: 'mistral', model: 'voxtral-mini-latest', calls: 5 }] },
+                }),
+            },
+        })
+        await flushPromises()
+        await flushPromises()
+
+        expect(wrapper.find('[data-testid="usage-install-not-billed-empty"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="usage-install-not-billed-speech-0"]').text()).toContain(
+            'voxtral-mini-latest',
         )
     })
 

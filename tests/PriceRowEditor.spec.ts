@@ -103,6 +103,16 @@ describe('PriceRowEditor', () => {
         expect(changedRow(wrapper).minute_price).toBe(0.24)
     })
 
+    it('resets the minute text when switching away from and back to speech', async () => {
+        const wrapper = mountEditor({ kind: 'speech', minute_price: 0.12 })
+        await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('model')
+        await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('speech')
+
+        expect(wrapper.find<HTMLInputElement>('[data-testid="usage-price-minute-0"]').element.value).toBe('0')
+        const changes = wrapper.emitted('change')
+        expect(changes?.at(-1)?.[0]).toMatchObject({ kind: 'speech', minute_price: 0 })
+    })
+
     it('clears the field the new kind cannot store', async () => {
         const wrapper = mountEditor()
         await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('tool')

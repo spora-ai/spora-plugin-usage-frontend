@@ -161,7 +161,10 @@ function setKind(event: Event): void {
         draft.value.call_price = 0
         draft.value.minute_price ??= 0
     }
-    if (kind !== 'speech' && wasSpeech) draft.value.minute_price = 0
+    if (kind !== 'speech' && wasSpeech) {
+        draft.value.minute_price = 0
+        minuteText.value = '0'
+    }
 
     commit()
 }
