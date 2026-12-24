@@ -14,7 +14,7 @@ export type LimitUnit = 'credits' | 'total_tokens' | 'output_tokens' | 'llm_call
 
 export type LimitMode = 'hard' | 'soft'
 
-export type PriceKind = 'model' | 'tool'
+export type PriceKind = 'model' | 'tool' | 'speech'
 
 export type SeriesWindow = 'day' | 'week' | 'month'
 
@@ -160,6 +160,8 @@ export interface UsagePrice {
     output_price: number
     cached_price: number
     call_price: number
+    /** Credits per minute, present on speech rows. */
+    minute_price?: number
 }
 
 /**
@@ -221,6 +223,7 @@ export interface NotBilledTool {
 export interface UsageUnpriced {
     models: UnpricedModel[]
     tools: UnpricedTool[]
+    speech?: UnpricedSpeech[]
     /**
      * The calls that had a price and were not charged.
      *
@@ -230,7 +233,15 @@ export interface UsageUnpriced {
     not_billed?: {
         models: NotBilledModel[]
         tools: NotBilledTool[]
+        speech?: UnpricedSpeech[]
     }
+}
+
+/** A speech provider and model with unpriced or not billed usage. */
+export interface UnpricedSpeech {
+    provider: string
+    model: string
+    calls: number
 }
 
 /** The rows the server answers a limit save with. */

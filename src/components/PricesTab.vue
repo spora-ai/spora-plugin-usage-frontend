@@ -21,7 +21,7 @@ const { t, locale } = useI18n()
 const store = useUsageStore()
 
 const prices = ref<UsagePrice[]>([])
-const unpriced = ref<UsageUnpriced>({ models: [], tools: [] })
+const unpriced = ref<UsageUnpriced>({ models: [], tools: [], speech: [] })
 const loading = ref(true)
 const saving = ref(false)
 const loadError = ref<string | null>(null)
@@ -38,6 +38,7 @@ function toUnpriced(response: UsageUnpriced): UsageUnpriced {
     return {
         models: response.models ?? [],
         tools: response.tools ?? [],
+        speech: response.speech ?? [],
     }
 }
 
@@ -80,7 +81,7 @@ const knownModels = computed<UsageKnownModel[]>(() => {
     const found = new Map<string, UsageKnownModel>()
 
     for (const price of prices.value) {
-        if (price.kind !== 'model' || price.key === '') {
+        if (!['model', 'speech'].includes(price.kind) || price.key === '') {
             // A row with no key is a row the operator has not filled in, not
             // a model the installation uses.
             continue
@@ -95,6 +96,13 @@ const knownModels = computed<UsageKnownModel[]>(() => {
         found.set(JSON.stringify([model.provider, model.model]), {
             provider: model.provider,
             model: model.model,
+        })
+    }
+
+    for (const speech of unpriced.value.speech ?? []) {
+        found.set(JSON.stringify([speech.provider, speech.model]), {
+            provider: speech.provider,
+            model: speech.model,
         })
     }
 
@@ -176,6 +184,7 @@ async function save(): Promise<void> {
     try {
         const response = await props.hostContext.api.put<UsagePricesResponse>(pricesPath(), {
             prices: prices.value,
+            replace_speech: true,
         })
         prices.value = (response.prices ?? []).map((price) => ({ ...price }))
         saved.value = true
@@ -253,7 +262,7 @@ onMounted(() => {
                                 <th class="py-2 pr-2 text-right font-medium">{{ t('Input') }}</th>
                                 <th class="py-2 pr-2 text-right font-medium">{{ t('Output') }}</th>
                                 <th class="py-2 pr-2 text-right font-medium">{{ t('Cached') }}</th>
-                                <th class="py-2 pr-2 text-right font-medium">{{ t('Per call') }}</th>
+                                <th class="py-2 pr-2 text-right font-medium">{{ t('Per call / minute') }}</th>
                                 <th class="py-2" />
                             </tr>
                         </thead>
@@ -313,7 +322,7 @@ onMounted(() => {
                 </p>
 
                 <div
-                    v-if="unpriced.models.length === 0 && unpriced.tools.length === 0"
+                    v-if="unpriced.models.length === 0 && unpriced.tools.length === 0 && (unpriced.speech?.length ?? 0) === 0"
                     class="rounded-lg border border-border p-4 text-sm text-muted-foreground"
                     data-testid="usage-unpriced-empty"
                 >
@@ -372,6 +381,25 @@ onMounted(() => {
                                     <td class="py-2 pr-3 text-right">
                                         {{ formatTokens(tool.calls, locale) }}
                                     </td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+
+                    <div v-if="unpriced.speech?.length" class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead>
+                                <tr class="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+                                    <th class="py-2 pr-3 font-medium">{{ t('Model') }}</th>
+                                    <th class="py-2 pr-3 font-medium">{{ t('Provider') }}</th>
+                                    <th class="py-2 pr-3 text-right font-medium">{{ t('Calls') }}</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr v-for="(speech, index) in unpriced.speech" :key="`${speech.provider}-${speech.model}-${index}`" class="border-b border-border/60 last:border-0" :data-testid="`usage-unpriced-speech-${index}`">
+                                    <td class="py-2 pr-3 font-medium">{{ speech.model }}</td>
+                                    <td class="py-2 pr-3 text-muted-foreground">{{ speech.provider }}</td>
+                                    <td class="py-2 pr-3 text-right">{{ formatTokens(speech.calls, locale) }}</td>
                                 </tr>
                             </tbody>
                         </table>

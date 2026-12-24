@@ -21,7 +21,7 @@ const emit = defineEmits<{
 
 const { t } = useI18n()
 
-const kinds: PriceKind[] = ['model', 'tool']
+const kinds: PriceKind[] = ['model', 'tool', 'speech']
 
 const priceFields = ['input_price', 'output_price', 'cached_price', 'call_price'] as const
 
@@ -46,10 +46,14 @@ const texts = ref<Record<PriceField, string>>({
     cached_price: String(props.price.cached_price),
     call_price: String(props.price.call_price),
 })
+const minuteText = ref(String(props.price.minute_price ?? 0))
 
 watch(
     () => props.price,
     (price) => {
+        if ((draft.value.minute_price ?? 0) !== (price.minute_price ?? 0)) {
+            minuteText.value = String(price.minute_price ?? 0)
+        }
         for (const field of priceFields) {
             // The parent hands the row back after every keystroke, and the
             // text the operator is typing parses to the number the parent
@@ -128,6 +132,7 @@ function commit(): void {
 }
 
 function setKind(event: Event): void {
+    const wasSpeech = draft.value.kind === 'speech'
     const kind = (event.target as HTMLSelectElement).value as PriceKind
     draft.value.kind = kind
 
@@ -141,9 +146,22 @@ function setKind(event: Event): void {
     // than left to make the save fail.
     if (kind === 'tool') {
         draft.value.provider = ''
+        draft.value.input_price = 0
+        draft.value.output_price = 0
+        draft.value.cached_price = 0
+        draft.value.minute_price = 0
     } else {
         draft.value.operation = ''
     }
+    if (kind === 'model') draft.value.call_price = 0
+    if (kind === 'speech') {
+        draft.value.input_price = 0
+        draft.value.output_price = 0
+        draft.value.cached_price = 0
+        draft.value.call_price = 0
+        draft.value.minute_price ??= 0
+    }
+    if (kind !== 'speech' && wasSpeech) draft.value.minute_price = 0
 
     commit()
 }
@@ -186,6 +204,12 @@ function setPrice(field: PriceField, event: Event): void {
     draft.value[field] = inputNumberOrZero(event)
     commit()
 }
+
+function setMinutePrice(event: Event): void {
+    minuteText.value = (event.target as HTMLInputElement).value
+    draft.value.minute_price = inputNumberOrZero(event)
+    commit()
+}
 </script>
 
 <template>
@@ -214,25 +238,25 @@ function setPrice(field: PriceField, event: Event): void {
                     :key="option"
                     :value="option"
                 >
-                    {{ option === 'model' ? t('Model') : t('Tool') }}
+                    {{ option === 'model' ? t('Model') : option === 'tool' ? t('Tool') : t('Speech') }}
                 </option>
             </select>
         </td>
         <td class="py-2 pr-2">
             <label
-                v-if="draft.kind === 'model'"
+                v-if="draft.kind !== 'tool'"
                 class="sr-only"
                 :for="`${idPrefix}-price-provider-${index}`"
             >
                 {{ t('Provider') }}
             </label>
             <input
-                v-if="draft.kind === 'model'"
+                v-if="draft.kind !== 'tool'"
                 :id="`${idPrefix}-price-provider-${index}`"
                 type="text"
                 class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm"
                 :value="draft.provider"
-                :placeholder="t('Any provider')"
+                :placeholder="draft.kind === 'speech' ? t('Provider') : t('Any provider')"
                 :data-testid="`usage-price-provider-${index}`"
                 @input="setText('provider', $event)"
             >
@@ -297,6 +321,7 @@ function setPrice(field: PriceField, event: Event): void {
             <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
         </td>
         <td
+            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per input token', { value: formatExactPrice(draft.input_price, locale) })"
         >
@@ -324,6 +349,7 @@ function setPrice(field: PriceField, event: Event): void {
             </div>
         </td>
         <td
+            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per output token', { value: formatExactPrice(draft.output_price, locale) })"
         >
@@ -348,6 +374,7 @@ function setPrice(field: PriceField, event: Event): void {
             </div>
         </td>
         <td
+            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per cached input token', { value: formatExactPrice(draft.cached_price, locale) })"
         >
@@ -372,6 +399,7 @@ function setPrice(field: PriceField, event: Event): void {
             </div>
         </td>
         <td
+            v-if="draft.kind !== 'speech'"
             class="py-2 pr-2 text-right"
             :title="t('{value} credits per call', { value: formatExactPrice(draft.call_price, locale) })"
         >
@@ -394,6 +422,20 @@ function setPrice(field: PriceField, event: Event): void {
                 @input="setPrice('call_price', $event)"
             >
             <span v-else class="text-xs text-muted-foreground">{{ t('Not applicable') }}</span>
+        </td>
+        <td v-if="draft.kind === 'speech'" class="py-2 pr-2 text-right">
+            <label class="sr-only" :for="`${idPrefix}-price-minute-${index}`">{{ t('Per minute') }}</label>
+            <input
+                :id="`${idPrefix}-price-minute-${index}`"
+                type="number"
+                min="0"
+                step="any"
+                class="w-24 rounded-md border border-border bg-background px-2 py-1 text-right text-sm"
+                :value="minuteText"
+                :data-testid="`usage-price-minute-${index}`"
+                @input="setMinutePrice"
+            >
+            <div class="mt-0.5 text-xs text-muted-foreground">{{ t('credits per minute') }}</div>
         </td>
         <td class="py-2">
             <button

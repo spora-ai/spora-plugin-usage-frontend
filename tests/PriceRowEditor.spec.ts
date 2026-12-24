@@ -12,6 +12,7 @@ const price: UsagePrice = {
     output_price: 0.000008,
     cached_price: 0.0000005,
     call_price: 0,
+    minute_price: 0,
 }
 
 const KNOWN_MODELS: UsageKnownModel[] = [
@@ -51,7 +52,7 @@ describe('PriceRowEditor', () => {
     it('changes the kind of the row', async () => {
         const wrapper = mountEditor()
         await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('tool')
-        expect(changedRow(wrapper)).toEqual({ ...price, kind: 'tool', provider: '', key: '' })
+        expect(changedRow(wrapper)).toEqual({ ...price, kind: 'tool', provider: '', key: '', input_price: 0, output_price: 0, cached_price: 0 })
     })
 
     it('offers the operation for a tool only', async () => {
@@ -87,14 +88,29 @@ describe('PriceRowEditor', () => {
         expect(wrapper.find('[data-testid="usage-price-provider-0"]').exists()).toBe(false)
     })
 
+    it('edits a speech provider/model rate per minute without exposing token rates', async () => {
+        const wrapper = mountEditor({
+            kind: 'speech',
+            provider: 'mistral',
+            key: 'voxtral-mini-latest',
+            minute_price: 0.12,
+        })
+        expect(wrapper.find('[data-testid="usage-price-minute-0"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="usage-price-input-0"]').exists()).toBe(false)
+        expect(wrapper.find('[data-testid="usage-price-provider-0"]').exists()).toBe(true)
+
+        await wrapper.find<HTMLInputElement>('[data-testid="usage-price-minute-0"]').setValue('0.24')
+        expect(changedRow(wrapper).minute_price).toBe(0.24)
+    })
+
     it('clears the field the new kind cannot store', async () => {
         const wrapper = mountEditor()
         await wrapper.find('[data-testid="usage-price-kind-0"]').setValue('tool')
-        expect(changedRow(wrapper)).toEqual({ ...price, kind: 'tool', provider: '', key: '' })
+        expect(changedRow(wrapper)).toEqual({ ...price, kind: 'tool', provider: '', key: '', input_price: 0, output_price: 0, cached_price: 0 })
 
         const tool = mountEditor({ kind: 'tool', operation: 'render' })
         await tool.find('[data-testid="usage-price-kind-0"]').setValue('model')
-        expect(changedRow(tool)).toEqual({ ...price, kind: 'model', operation: '', key: '' })
+        expect(changedRow(tool)).toEqual({ ...price, kind: 'model', operation: '', key: '', call_price: 0 })
     })
 
     it('clears the key when the kind changes', async () => {

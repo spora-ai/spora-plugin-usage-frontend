@@ -39,7 +39,8 @@ const seriesError = ref<string | null>(null)
 const unpriced = ref<UsageUnpriced>({
     models: [],
     tools: [],
-    not_billed: { models: [], tools: [] },
+    speech: [],
+    not_billed: { models: [], tools: [], speech: [] },
 })
 const unpricedLoading = ref(false)
 const unpricedError = ref<string | null>(null)
@@ -110,9 +111,11 @@ async function loadUnpriced(): Promise<void> {
         unpriced.value = {
             models: response.models ?? [],
             tools: response.tools ?? [],
+            speech: response.speech ?? [],
             not_billed: {
                 models: response.not_billed?.models ?? [],
                 tools: response.not_billed?.tools ?? [],
+                speech: response.not_billed?.speech ?? [],
             },
         }
     } catch (e) {
@@ -332,7 +335,7 @@ watch(
                         {{ t('All recorded usage without a price at the time of the call. Later price changes do not alter this history.') }}
                     </p>
                     <p
-                        v-if="unpriced.models.length === 0 && unpriced.tools.length === 0"
+                        v-if="unpriced.models.length === 0 && unpriced.tools.length === 0 && (unpriced.speech?.length ?? 0) === 0"
                         class="text-sm text-muted-foreground"
                         data-testid="usage-install-unpriced-empty"
                     >
@@ -366,6 +369,16 @@ watch(
                             <span class="text-muted-foreground">
                                 {{ formatTokens(tool.calls, locale) }}
                             </span>
+                        </li>
+                        <li
+                            v-for="(speech, index) in unpriced.speech"
+                            :key="`${speech.provider}-${speech.model}-${index}`"
+                            class="flex items-baseline justify-between gap-3 text-sm"
+                            :data-testid="`usage-install-unpriced-speech-${index}`"
+                        >
+                            <span class="truncate font-medium">{{ speech.model }}</span>
+                            <span class="truncate text-muted-foreground">{{ speech.provider }}</span>
+                            <span class="text-muted-foreground">{{ formatTokens(speech.calls, locale) }}</span>
                         </li>
                     </ul>
                 </div>

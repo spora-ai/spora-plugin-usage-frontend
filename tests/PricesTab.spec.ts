@@ -499,4 +499,29 @@ describe('PricesTab', () => {
 
         expect(modelOptions(wrapper)).toEqual(['Other…'])
     })
+
+    it('keeps speech prices in the whole-book save and shows unpriced speech', async () => {
+        const speechPrice = {
+            kind: 'speech', provider: 'mistral', key: 'voxtral-mini-latest', operation: '',
+            input_price: 0, output_price: 0, cached_price: 0, call_price: 0, minute_price: 0.12,
+        }
+        const { wrapper, host } = mountTab({
+            get: {
+                '/usage/prices': () => ({ prices: [speechPrice] }),
+                '/usage/unpriced': () => ({ models: [], tools: [], speech: [{ provider: 'groq', model: 'whisper-large-v3-turbo', calls: 2 }] }),
+            },
+            put: { '/usage/prices': () => ({ prices: [speechPrice] }) },
+        })
+        await flushPromises()
+        await flushPromises()
+
+        expect(wrapper.find('[data-testid="usage-price-minute-0"]').exists()).toBe(true)
+        expect(wrapper.find('[data-testid="usage-unpriced-speech-0"]').text()).toContain('whisper-large-v3-turbo')
+        await wrapper.find('[data-testid="usage-prices-save"]').trigger('click')
+        await flushPromises()
+
+        const [, body] = host.api.put.mock.calls[0] as [string, { prices: { kind: string; minute_price?: number }[]; replace_speech: boolean }]
+        expect(body.replace_speech).toBe(true)
+        expect(body.prices[0]).toMatchObject({ kind: 'speech', minute_price: 0.12 })
+    })
 })
