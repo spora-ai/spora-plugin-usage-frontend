@@ -82,6 +82,8 @@
   "Output tokens": "Ausgabe-Tokens",
   "Overview": "Übersicht",
   "Per call": "Pro Aufruf",
+  "Per call / minute": "Pro Aufruf / Minute",
+  "credits per minute": "Credits pro Minute",
   "Price book": "Preisliste",
   "Prices": "Preise",
   "Prices saved.": "Preise gespeichert.",
@@ -120,6 +122,8 @@
   "This principal has no limits of its own and no default is configured — it is not limited.": "Dieser Principal hat keine eigenen Grenzwerte und keine konfigurierte Vorgabe — er ist nicht begrenzt.",
   "This principal has no limits of its own, so {default} applies.": "Dieser Principal hat keine eigenen Grenzwerte, daher gilt {default}.",
   "Tool": "Werkzeug",
+  "Speech": "Sprache",
+  "Speech price in credits per minute": "Preis für Sprache in Credits pro Minute",
   "Tool calls": "Werkzeug-Aufrufe",
   "Tool class": "Werkzeugklasse",
   "Top spenders": "Top-Verbraucher",
@@ -151,5 +155,6 @@
   "{value} credits per cached input token": "{value} Guthaben pro zwischengespeichertem Eingabetoken",
   "{value} credits per call": "{value} Guthaben pro Aufruf",
   "{value} credits per input token": "{value} Guthaben pro Eingabetoken",
+  "{value} credits per minute": "{value} Guthaben pro Minute",
   "{value} credits per output token": "{value} Guthaben pro Ausgabetoken"
 }

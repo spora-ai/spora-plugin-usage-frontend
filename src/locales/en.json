@@ -82,6 +82,7 @@
   "Output tokens": "Output tokens",
   "Overview": "Overview",
   "Per call": "Per call",
+  "Per call / minute": "Per call / minute",
   "Price book": "Price book",
   "Prices": "Prices",
   "Prices saved.": "Prices saved.",
@@ -99,6 +100,8 @@
   "Sections": "Sections",
   "Selected principal": "Selected principal",
   "Soft": "Soft",
+  "Speech": "Speech",
+  "Speech price in credits per minute": "Speech price in credits per minute",
   "Spend over time": "Spend over time",
   "Spend window": "Spend window",
   "Spent": "Spent",
@@ -143,6 +146,7 @@
   "Your principals": "Your principals",
   "Your usage": "Your usage",
   "Your usage, and the usage of the whole installation.": "Your usage, and the usage of the whole installation.",
+  "credits per minute": "credits per minute",
   "the default for groups": "the default for groups",
   "the default for users": "the default for users",
   "the general default": "the general default",
@@ -151,5 +155,6 @@
   "{value} credits per cached input token": "{value} credits per cached input token",
   "{value} credits per call": "{value} credits per call",
   "{value} credits per input token": "{value} credits per input token",
+  "{value} credits per minute": "{value} credits per minute",
   "{value} credits per output token": "{value} credits per output token"
 }
